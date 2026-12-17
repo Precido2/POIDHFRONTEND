@@ -2,6 +2,7 @@
 Fund and manage [poidh](https://poidh.xyz) bounties from an EIP-7702 smart account. No contract changes, backend, relayer, module or custody.
 
 Live: https://poidhfrontend.vercel.app/
+Built for [poidh bounty 1608](https://poidh.xyz/base/bounty/1608).
 
 ## Why EIP-7702
 PoidhV3 requires `msg.sender == tx.origin` to create bounties, so Safe and bundled ERC-4337 accounts revert. A proxy adapter would be a contract too, and an EOA proxy would take custody. A 7702-delegated account that sends its own transaction passes the check.
