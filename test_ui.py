@@ -16,5 +16,5 @@ try:
         assert g.locator('#create').is_disabled()
         assert g.evaluate('document.documentElement.scrollWidth<=390')
         g.screenshot(path='/tmp/shot.png',full_page=True)
-        assert not errs,errs;print('PASS')
+        g.click('#runtest');g.wait_for_selector('text=Connect your wallet first.');assert not errs,errs;print('PASS')
 finally:srv.kill()

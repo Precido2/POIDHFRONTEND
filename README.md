@@ -33,6 +33,9 @@ Designed for MetaMask Smart Account (EIP-7702). Other 7702 delegations pass if t
 Browser smoke test (demo flow only, needs Playwright): `python3 test_ui.py`.
 Rebuild viem: `npm i viem@2.21.55 esbuild && npx esbuild viem-entry.js --bundle --minify --format=esm --outfile=viem.js`
 
+## One-click lifecycle test
+On the App page, connect on Base and press **Run full test**, then **Download transaction links**. It creates, claims, accepts and withdraws with real ETH. The claimant is a temporary key kept in this browser's localStorage, holding only gas and briefly the reward. Clearing site data mid-test loses whatever that key holds.
+
 ## End-to-end walkthrough (not yet run on-chain)
 Record a transaction link for each step:
 - [ ] Create from a draft:

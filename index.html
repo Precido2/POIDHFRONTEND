@@ -34,10 +34,10 @@ nav{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:28px}nav a,.cta{text-decor
 <section><div id="wallets">Looking for wallets…</div><div id="who"></div></section>
 <section><ul id="status"></ul><button id="upgrade" hidden>Turn on smart wallet</button><button id="create" disabled>Create and fund bounty</button><button id="practice" hidden>Practice run (no money)</button><ol id="sim"></ol></section>
 <section>Network <select id="net"><option>base</option><option>arbitrum</option><option>mainnet</option></select> <button id="refresh">Show my bounties</button></section>
-<div id="list"></div><details><summary>Your transactions on this device</summary><ul id="log"></ul></details></div><div id="msg" role="status"></div>
+<section><h2>Full lifecycle test on Base</h2><p>Creates a real 0.001 ETH bounty, claims it from a temporary test account in this browser, accepts the claim and returns the reward to you (minus poidh’s fee). You approve three transactions. You need about 0.0012 ETH.</p><button id="runtest">Run full test</button><button id="dl">Download transaction links</button><ol id="steps"></ol></section><div id="list"></div><details><summary>Your transactions on this device</summary><ul id="log"></ul></details></div><div id="msg" role="status"></div>
 <p><a id="bounty" href="https://poidh.xyz/base/bounty/1608">The poidh bounty this was built for</a> · <a href="https://github.com/Precido2/POIDHFRONTEND">Source</a></p></main>
 <script type="module">
-import {createPublicClient,createWalletClient,custom,http,parseAbi,parseEther,formatEther,isAddress,base,arbitrum,mainnet} from './viem.js';
+import {createPublicClient,createWalletClient,custom,http,parseAbi,parseEther,formatEther,isAddress,base,arbitrum,mainnet,privateKeyToAccount,generatePrivateKey} from './viem.js';
 const A=['0x5555fa783936c260f77385b4e153b9725fef1719','0x27E117Cc9A8DA363442e7Bd0618939E3EEEACF6A'];
 const NET={base:[base,...A],arbitrum:[arbitrum,...A],mainnet:[mainnet,'0xE731dFadBFf20542E10D09D26Fc71445C70d4232','0x9c5F45D5e1382e4058D334d93C6c01442012a4D9']};
 const abi=parseAbi(['function createSoloBounty(string,string) payable','function createOpenBounty(string,string) payable',
@@ -46,7 +46,7 @@ const abi=parseAbi(['function createSoloBounty(string,string) payable','function
 'function userBounties(address,uint256) view returns (uint256)','function bountyClaims(uint256,uint256) view returns (uint256)',
 'function getParticipants(uint256) view returns (address[],uint256[])','function bountyCurrentVotingClaim(uint256) view returns (uint256)',
 'function acceptClaim(uint256,uint256)','function submitClaimForVote(uint256,uint256)','function resolveVote(uint256)',
-'function cancelSoloBounty(uint256)','function cancelOpenBounty(uint256)','function pendingWithdrawals(address) view returns (uint256)','function withdraw()','function bountyVotingTracker(uint256) view returns (uint256 yes,uint256 no,uint256 deadline)']);
+'function cancelSoloBounty(uint256)','function cancelOpenBounty(uint256)','function pendingWithdrawals(address) view returns (uint256)','function withdraw()','function withdrawTo(address)','function createClaim(uint256,string,string,string)','function bountyVotingTracker(uint256) view returns (uint256 yes,uint256 no,uint256 deadline)']);
 const OFFSET={base:986n,arbitrum:180n,mainnet:0n};
 const nft=parseAbi(['function ownerOf(uint256) view returns (address)','function tokenURI(uint256) view returns (string)','function safeTransferFrom(address,address,uint256)','function onERC721Received(address,address,uint256,bytes) returns (bytes4)']);
 const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
@@ -145,6 +145,55 @@ addEventListener('eip6963:announceProvider',({detail})=>{
   });
 });
 dispatchEvent(new Event('eip6963:requestProvider'));
+
+// Self-test. Progress is saved after every send, so pressing the button again resumes instead of paying twice.
+const load=()=>{try{return JSON.parse(localStorage.getItem('selftest'))}catch{return null}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function poll(f){for(let i=0;i<30;i++){const v=await f().catch(()=>null);if(v!==null&&v!==undefined)return v;await sleep(2000)}throw Error('The network is slow to update. Press Run full test again to resume.')}
+let running=false;
+$('runtest').onclick=run(async()=>{
+  if(running)return;if(!me)throw Error('Connect your wallet first.');
+  running=true;try{await selfTest()}finally{running=false}
+});
+async function selfTest(){
+  const [,core,token]=NET.base,c=pub('base');await checkAccount('base');
+  let S=load();
+  if(S&&S.done){if(!confirm('A test already finished. Start a new one and spend again?'))return say('Cancelled.');S=null}
+  if(S&&S.me!==me)throw Error(`Reconnect ${S.me} to resume the unfinished test.`);
+  if(!S){if(!confirm('Run the full test with real ETH on Base? About 0.0011 ETH leaves your account and most of the 0.001 reward comes back.'))return say('Cancelled.');
+    S={me,pk:generatePrivateKey(),tx:{}}}
+  const save=()=>localStorage.setItem('selftest',JSON.stringify(S));save();
+  const bot=privateKeyToAccount(S.pk),botW=createWalletClient({account:bot,chain:base,transport:http()});
+  const read=(functionName,args)=>c.readContract({address:core,abi,functionName,args});
+  $('steps').textContent='';
+  const step=async(key,label,submit)=>{
+    const li=el('li',label+'…',$('steps'));
+    if(!S.tx[key]){S.tx[key]=await submit();save();remember('base','test '+key,S.tx[key])}
+    const r=await c.waitForTransactionReceipt({hash:S.tx[key]});
+    if(r.status!=='success'){delete S.tx[key];save();throw Error(label+' reverted. Press Run full test to retry.')}
+    li.textContent=label+': done';
+  };
+  const mine=async(functionName,args,value)=>{const w=await useChain('base');
+    const [now]=await w.getAddresses();if(now.toLowerCase()!==me.toLowerCase())throw Error('Wallet account changed. Reconnect.');
+    const {request}=await c.simulateContract({address:core,abi,functionName,args,value,account:me});return w.writeContract({...request,account:me})};
+  const theirs=async(functionName,args)=>{const {request}=await poll(()=>c.simulateContract({address:core,abi,functionName,args,account:bot}));return botW.writeContract(request)};
+  if(S.before===undefined){let i=0;for(;i<200;i++){try{await read('userBounties',[me,BigInt(i)])}catch(e){if(!/revert/i.test(e.message))throw e;break}}S.before=i;save()}
+  say('Approve each request in your wallet.');
+  await step('create','Create the bounty',()=>mine('createSoloBounty',['Self-test: smart account lifecycle','Automated test by the bounty creator. Please do not claim.'],parseEther('0.001')));
+  S.id??=String(await poll(()=>read('userBounties',[me,BigInt(S.before)])));save();const id=BigInt(S.id);
+  await step('fund','Fund gas for the test claimant',async()=>(await useChain('base')).sendTransaction({account:me,to:bot.address,value:parseEther('0.00005')}));
+  await step('claim','Submit a claim from the test claimant',()=>theirs('createClaim',[id,'Self-test claim','Submitted by the creator’s test account.',new URL('og.png',location.origin+location.pathname).href]));
+  S.cid??=String(await poll(async()=>{for(let i=0n;;i++){const k=await read('bountyClaims',[id,i]);const cl=await read('claims',[k]);if(cl[1]===bot.address)return k}}));save();const cid=BigInt(S.cid);
+  await step('accept','Accept the claim',()=>mine('acceptClaim',[id,cid]));
+  await step('withdraw','Return the reward to you',()=>theirs('withdrawTo',[me]));
+  S.owner=await poll(async()=>{const o=await c.readContract({address:token,abi:nft,functionName:'ownerOf',args:[cid]});return o.toLowerCase()===me.toLowerCase()?o:null});
+  S.done=true;save();el('li',`Winning NFT #${cid} is owned by your smart account`,$('steps'));say('Test passed. Download your links.');
+}
+$('dl').onclick=run(async()=>{
+  const S=load(),rows=saved().reverse();if(!rows.length)throw Error('No transactions yet.');
+  let t='# Transaction links\n\n'+rows.map(x=>`- ${x.what} (${x.n}): ${NET[x.n][0].blockExplorers.default.url}/tx/${x.hash}`).join('\n')+'\n';
+  if(S?.done)t+=`\n## Self-test result\n- Bounty: https://poidh.xyz/base/bounty/${BigInt(S.id)+OFFSET.base}\n- Smart account: ${S.me}\n- Winning claim NFT #${S.cid}, owner: ${S.owner}\n- The claimant was a temporary test account controlled by the creator.\n`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/markdown'}));a.download='poidh-evidence.md';a.click();say('Downloaded poidh-evidence.md.')});
 setTimeout(()=>{if(!seen.size)$('wallets').textContent='No wallet found. Install MetaMask or open this page in your wallet’s browser.'},1500);
 const route=()=>{const id=['home','app','guide','how'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
   for(const v of document.querySelectorAll('.view'))v.hidden=v.id!==id;
