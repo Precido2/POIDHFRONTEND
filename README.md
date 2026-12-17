@@ -36,9 +36,12 @@ Rebuild viem: `npm i viem@2.21.55 esbuild && npx esbuild viem-entry.js --bundle 
 ## One-click lifecycle test
 On the App page, connect on Base and press **Run full test**, then **Download transaction links**. It creates, claims, accepts and withdraws with real ETH. The claimant is a temporary key kept in this browser's localStorage, holding only gas and briefly the reward. Clearing site data mid-test loses whatever that key holds.
 
-## End-to-end walkthrough (not yet run on-chain)
-Record a transaction link for each step:
-- [ ] Create from a draft:
-- [ ] Claim submitted by a second account:
-- [ ] Claim accepted:
-- [ ] `ownerOf(claimId)` is the smart account:
+## End-to-end evidence (Base mainnet)
+A full lifecycle run with the app's one-click test. Transaction links are in [EVIDENCE.md](EVIDENCE.md).
+
+- Bounty: https://poidh.xyz/base/bounty/1610
+- Smart account (issuer): `0x7e7Ce3ba7C2e9C493b2d692184e771959153e535`
+- Create, fund claimant, claim, accept, withdraw: all five completed
+- Winning claim NFT #5463 is owned by the smart account
+
+The claimant was a temporary test account controlled by the creator, so this is a self-test. It creates a fixed test bounty, not one loaded from a draft URL.
