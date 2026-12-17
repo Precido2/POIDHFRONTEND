@@ -53,7 +53,9 @@ const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
 const el=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
 let provider,me,draft;
 const pub=n=>createPublicClient({chain:NET[n][0],transport:http()});
-const run=fn=>async()=>{try{say('Working…');await fn()}catch(e){say(e.shortMessage||e.message)}};
+const run=fn=>async()=>{try{say('Working…');await fn()}catch(e){console.error(e);const why=e.walk?.()?.message||e.cause?.message||'';
+  const code=e.walk?.(x=>typeof x.code==='number')?.code??e.code;
+  say([e.shortMessage||e.message,e.details,why,code&&'code '+code].filter((x,i,a)=>x&&a.indexOf(x)===i).join(' | ').slice(0,500))}};
 
 // A raw CIDv1 is a sha256 of the bytes, so the gateway cannot alter the draft unnoticed.
 async function verify(cid,bytes){
@@ -158,6 +160,7 @@ $('runtest').onclick=run(async()=>{
 async function selfTest(){
   const [,core,token]=NET.base,c=pub('base');await checkAccount('base');
   let S=load();
+  if(!S?.tx?.create){const bal=await c.getBalance({address:me});if(bal<parseEther('0.0012'))throw Error(`This account has ${formatEther(bal)} ETH on Base. The test needs at least 0.0012 ETH.`)}
   if(S&&S.done){if(!confirm('A test already finished. Start a new one and spend again?'))return say('Cancelled.');S=null}
   if(S&&S.me!==me)throw Error(`Reconnect ${S.me} to resume the unfinished test.`);
   if(!S){if(!confirm('Run the full test with real ETH on Base? About 0.0011 ETH leaves your account and most of the 0.001 reward comes back.'))return say('Cancelled.');
