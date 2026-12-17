@@ -10,19 +10,18 @@ main{max-width:640px;margin:auto;padding:32px 16px}h1{font-size:clamp(36px,9vw,6
 section,article{background:var(--card);color:var(--ink);border-radius:6px;padding:18px;margin:18px 0;overflow-wrap:anywhere}
 article{border-bottom:28px solid #eee}input,button{font:inherit;padding:10px 14px;border-radius:6px;border:2px solid var(--ink);margin:4px 4px 4px 0}
 input{box-sizing:border-box;width:100%}button{background:var(--flash);color:var(--ink);font-weight:800;cursor:pointer}button:disabled{opacity:.4}
-a{color:inherit}img{max-width:100%}#msg{position:sticky;bottom:0;background:var(--flash);color:var(--ink);padding:10px;border-radius:6px}#msg:empty{display:none}
+a{color:inherit}img{max-width:100%}#msg{position:sticky;bottom:0;background:var(--flash);color:var(--ink);padding:10px;border-radius:6px}#msg:empty{display:none}#status{list-style:none;padding:0}#status li::before{content:'○ '}#status li.ok::before{content:'✓ '}section img{display:block}
 .desc{white-space:pre-wrap;max-height:240px;overflow:auto}</style></head><body><main>
 <h1>Pics or it didn’t happen, from your smart account</h1>
 <p>Paste a poidh draft, connect an EIP-7702 smart account, and fund it. You sign every transaction. The winning NFT lands in your account.</p>
-<section><input id="url" placeholder="https://poidh.xyz/d/bafk…" aria-label="Draft URL"><button id="load">Load draft</button><div id="draft"></div></section>
+<section><input id="url" placeholder="https://poidh.xyz/d/bafk…" aria-label="Draft URL"><button id="load">Load draft</button><button id="demo">Try a demo draft</button><button id="share" hidden>Copy share link</button><div id="draft"></div></section>
 <section><div id="wallets">Looking for wallets…</div><div id="who"></div></section>
-<section><button id="create" disabled>Create and fund bounty</button></section>
+<section><ul id="status"></ul><button id="upgrade" hidden>Turn on smart wallet</button><button id="create" disabled>Create and fund bounty</button><button id="practice" hidden>Practice run (no money)</button><ol id="sim"></ol></section>
 <section>Network <select id="net"><option>base</option><option>arbitrum</option><option>mainnet</option></select> <button id="refresh">Show my bounties</button></section>
-<div id="list"></div><div id="msg" role="status"></div>
+<div id="list"></div><details><summary>Your transactions on this device</summary><ul id="log"></ul></details><div id="msg" role="status"></div>
 <p><a id="bounty" href="https://poidh.xyz/base/bounty/1608">The poidh bounty this was built for</a> · <a href="https://github.com/Precido2/POIDHFRONTEND">Source</a></p></main>
 <script type="module">
-import {createPublicClient,createWalletClient,custom,http,parseAbi,parseEther,formatEther,isAddress} from 'https://esm.sh/viem@2.21.55';
-import {base,arbitrum,mainnet} from 'https://esm.sh/viem@2.21.55/chains';
+import {createPublicClient,createWalletClient,custom,http,parseAbi,parseEther,formatEther,isAddress,base,arbitrum,mainnet} from './viem.js';
 const A=['0x5555fa783936c260f77385b4e153b9725fef1719','0x27E117Cc9A8DA363442e7Bd0618939E3EEEACF6A'];
 const NET={base:[base,...A],arbitrum:[arbitrum,...A],mainnet:[mainnet,'0xE731dFadBFf20542E10D09D26Fc71445C70d4232','0x9c5F45D5e1382e4058D334d93C6c01442012a4D9']};
 const abi=parseAbi(['function createSoloBounty(string,string) payable','function createOpenBounty(string,string) payable',
@@ -31,7 +30,8 @@ const abi=parseAbi(['function createSoloBounty(string,string) payable','function
 'function userBounties(address,uint256) view returns (uint256)','function bountyClaims(uint256,uint256) view returns (uint256)',
 'function getParticipants(uint256) view returns (address[],uint256[])','function bountyCurrentVotingClaim(uint256) view returns (uint256)',
 'function acceptClaim(uint256,uint256)','function submitClaimForVote(uint256,uint256)','function resolveVote(uint256)',
-'function cancelSoloBounty(uint256)','function cancelOpenBounty(uint256)','function pendingWithdrawals(address) view returns (uint256)','function withdraw()']);
+'function cancelSoloBounty(uint256)','function cancelOpenBounty(uint256)','function pendingWithdrawals(address) view returns (uint256)','function withdraw()','function bountyVotingTracker(uint256) view returns (uint256 yes,uint256 no,uint256 deadline)']);
+const OFFSET={base:986n,arbitrum:180n,mainnet:0n};
 const nft=parseAbi(['function ownerOf(uint256) view returns (address)','function tokenURI(uint256) view returns (string)','function safeTransferFrom(address,address,uint256)','function onERC721Received(address,address,uint256,bytes) returns (bytes4)']);
 const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
 const el=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
@@ -47,7 +47,7 @@ async function verify(cid,bytes){
   return want.length===32&&want.every((v,i)=>v===got[i]);
 }
 $('load').onclick=run(async()=>{
-  draft=null;ready();$('draft').textContent='';
+  draft=null;reset();
   const cid=$('url').value.match(/bafkrei[a-z2-7]{52}/)?.[0];if(!cid)throw Error('That is not a poidh draft URL.');
   for(const g of ['https://gateway.pinata.cloud/ipfs/','https://ipfs.io/ipfs/','https://dweb.link/ipfs/']){
     try{const r=await fetch(g+cid,{signal:AbortSignal.timeout(12000)});if(!r.ok)continue;
@@ -55,10 +55,48 @@ $('load').onclick=run(async()=>{
       const j=JSON.parse(new TextDecoder().decode(b));draft=j.draft||j;break}catch{}
   }
   if(!draft?.title||!draft.description||!NET[draft.chain]){draft=null;throw Error('Could not load a valid draft. Try again.')}
+  history.replaceState(null,'','?d='+cid);$('share').hidden=false;render();say('Draft verified against its CID.');
+});
+function reset(){$('draft').textContent='';$('sim').textContent='';$('practice').hidden=true;$('share').hidden=true;ready();status()}
+function render(){
   $('net').value=draft.chain;
   el('h2',draft.title,$('draft'));el('p',`${draft.amount} ETH on ${draft.chain}, ${draft.isOpenBounty?'open':'solo'} bounty`,$('draft'));
-  el('div',draft.description,$('draft')).className='desc';ready();say('Draft verified against its CID.');
+  el('div',draft.description,$('draft')).className='desc';ready();status();
+}
+$('demo').onclick=()=>{draft=null;reset();history.replaceState(null,'',location.pathname);
+  draft={demo:true,title:'Demo: a handwritten “poidh” note next to your drink',description:'Take a photo of a handwritten note saying “poidh” beside any drink. The clearest photo wins.',amount:'0.001',chain:'base',isOpenBounty:false};
+  render();$('practice').hidden=false;say('Demo draft loaded. Use the practice run to see the lifecycle for free.')};
+$('practice').onclick=()=>{
+  const steps=['Create: 0.001 ETH moves from your smart account into poidh','Claim: someone submits photo proof, and poidh mints a claim NFT','Accept: you confirm the winner, and the reward is credited to them','Delivery: the winning NFT is sent to your smart account'];
+  const i=$('sim').children.length;if(i>=steps.length){$('sim').textContent='';$('practice').textContent='Practice run (no money)';return}
+  el('li',steps[i],$('sim'));$('practice').textContent=i<3?'Next practice step':'Restart practice';say('Practice only. Nothing was sent.')};
+$('share').onclick=run(async()=>{await navigator.clipboard.writeText(location.href);say('Link copied.')});
+
+async function status(){
+  const n=draft?.chain||$('net').value,box=$('status');
+  let smart=false,bal=null;
+  if(me)try{const c=pub(n);smart=!!(await c.getCode({address:me}))?.startsWith('0xef0100');bal=await c.getBalance({address:me})}catch{}
+  box.textContent='';const item=(ok,t)=>{el('li',t,box).className=ok?'ok':''};
+  item(!!draft,'Draft loaded');item(!!me,'Wallet connected');item(smart,`Smart wallet on (${n})`);
+  item(bal!==null&&!!draft&&bal>parseEther(draft.amount),bal===null?'Enough ETH for reward and gas':`Balance ${(+formatEther(bal)).toFixed(5)} ETH`);
+  $('upgrade').hidden=!me||smart;
+}
+async function useChain(n){
+  const chain=NET[n][0],w=createWalletClient({account:me,chain,transport:custom(provider)});
+  try{await w.switchChain({id:chain.id})}catch(e){if(e.code===4001)throw e;await w.addChain({chain});await w.switchChain({id:chain.id})}
+  return w;
+}
+// Wallets upgrade an account (EIP-7702) when asked for an atomic batch (EIP-5792).
+$('upgrade').onclick=run(async()=>{
+  const n=draft?.chain||$('net').value;await useChain(n);
+  const call={to:'0x000000000000000000000000000000000000dEaD',value:'0x0'};
+  try{await provider.request({method:'wallet_sendCalls',params:[{version:'2.0.0',from:me,chainId:'0x'+NET[n][0].id.toString(16),atomicRequired:true,calls:[call,call]}]})}
+  catch(e){if(e.code===4001)throw e;throw Error('This wallet could not switch it on from here. In MetaMask, open account details and enable Smart account. Details: '+e.message)}
+  say('Approve the upgrade in your wallet. Waiting…');
+  for(let i=0;i<45;i++){await new Promise(r=>setTimeout(r,2000));await status();if($('upgrade').hidden){say('Smart wallet is on.');return}}
+  throw Error('Upgrade not seen yet. Check your wallet, then reconnect.');
 });
+$('net').onchange=()=>{$('list').textContent='';status()};
 const ready=()=>$('create').disabled=!(draft&&me);
 
 // poidh requires msg.sender == tx.origin, and claim NFTs arrive by safeTransferFrom.
@@ -70,31 +108,37 @@ async function checkAccount(n){
   if(result!=='0x150b7a02')throw Error('This smart account cannot receive NFTs, so accepting a claim would fail.');
 }
 async function send(n,address,abi_,functionName,args=[],value){
-  const [chain]=NET[n],w=createWalletClient({account:me,chain,transport:custom(provider)});
-  try{await w.switchChain({id:chain.id})}catch(e){await w.addChain({chain})}
+  const w=await useChain(n);
   const [now]=await w.getAddresses();if(now.toLowerCase()!==me.toLowerCase())throw Error('Wallet account changed. Reconnect.');
   const {request}=await pub(n).simulateContract({address,abi:abi_,functionName,args,value,account:me});
-  const hash=await w.writeContract({...request,account:me});say('Waiting for confirmation: '+hash);
+  const hash=await w.writeContract({...request,account:me});say('Waiting for confirmation: '+hash);remember(n,functionName,hash);
   const r=await pub(n).waitForTransactionReceipt({hash});
   if(r.status!=='success')throw Error('Transaction reverted: '+hash);
   say('Confirmed: '+hash);
 }
+const saved=()=>{try{return JSON.parse(localStorage.getItem('tx'))||[]}catch{return[]}};
+function showLog(){$('log').textContent='';for(const t of saved()){const a=el('a',`${t.what} on ${t.n}`,el('li','',$('log')));a.href=`${NET[t.n][0].blockExplorers.default.url}/tx/${t.hash}`;a.target='_blank'}}
+function remember(n,what,hash){try{localStorage.setItem('tx',JSON.stringify([{n,what,hash},...saved()].slice(0,30)))}catch{}showLog()}
 const seen=new Set();
 addEventListener('eip6963:announceProvider',({detail})=>{
   if(seen.has(detail.info.uuid))return;if(!seen.size)$('wallets').textContent='Connect: ';seen.add(detail.info.uuid);
   el('button',detail.info.name,$('wallets')).onclick=run(async()=>{
     provider=detail.provider;[me]=await provider.request({method:'eth_requestAccounts'});
-    $('who').textContent=me;$('list').textContent='';ready();say('Connected.');
+    $('who').textContent=me;$('list').textContent='';ready();await status();say('Connected.');
     provider.on?.('accountsChanged',()=>location.reload());
   });
 });
 dispatchEvent(new Event('eip6963:requestProvider'));
+setTimeout(()=>{if(!seen.size)$('wallets').textContent='No wallet found. Install MetaMask or open this page in your wallet’s browser.'},1500);
+showLog();status();
+const shared=new URLSearchParams(location.search).get('d');if(shared){$('url').value=shared;$('load').click()}
 
 $('create').onclick=run(async()=>{
   $('create').disabled=true;
   try{const n=draft.chain;await checkAccount(n);
+    if(!confirm(`Send ${draft.amount} real ETH on ${n} to create this bounty?`))return say('Cancelled.');
     await send(n,NET[n][1],abi,draft.isOpenBounty?'createOpenBounty':'createSoloBounty',[draft.title,draft.description],parseEther(draft.amount));
-    $('net').value=n;await show();draft=null;say('Bounty created. Load the draft again only if you want a second one.');
+    $('net').value=n;await show();draft=null;reset();say('Bounty created. Load the draft again only if you want a second one.');
   }finally{ready()}
 });
 $('refresh').onclick=run(async()=>{await show();say('')});
@@ -114,12 +158,13 @@ async function show(){
   for(const id of ids.reverse()){
     const [,issuer,name,,amount,claimer,,won]=await read('bounties',[id]);
     if(issuer.toLowerCase()!==me.toLowerCase())continue;
-    const box=el('article','',list);el('h3',name,box);
+    const box=el('article','',list);el('h3',name,box);const page=el('a','View on poidh.xyz',box);page.href=`https://poidh.xyz/${n}/bounty/${id+OFFSET[n]}`;page.target='_blank';
     const done=!/^0x0+$/.test(claimer),cancelled=claimer.toLowerCase()===issuer.toLowerCase();
     el('p',`#${id}, ${formatEther(amount)} ETH, ${cancelled?'cancelled':done?'paid out':'open for claims'}`,box);
     let open=false;try{open=(await read('getParticipants',[id]))[0].length>0}catch{}
     const voting=open?await read('bountyCurrentVotingClaim',[id]):0n;
     if(!done){
+      if(voting){const [yes,no,end]=await read('bountyVotingTracker',[id]);el('p',`Vote: ${formatEther(yes)} ETH for, ${formatEther(no)} against. Ends ${new Date(Number(end)*1000).toLocaleString()}.`,box)}
       if(voting)act(box,`Resolve vote on claim #${voting}`,'resolveVote',[id]);
       else act(box,'Cancel bounty',open?'cancelOpenBounty':'cancelSoloBounty',[id]);
     }
@@ -127,7 +172,8 @@ async function show(){
       const [,by,,,title,text]=await read('claims',[cid]);
       el('h4',`Claim #${cid}: ${title}`,box);el('p',`${text} (by ${by})`,box);
       try{const uri=await c.readContract({address:token,abi:nft,functionName:'tokenURI',args:[cid]});
-        if(/^https:\/\//.test(uri)){const a=el('a','Open proof',box);a.href=uri;a.target='_blank';a.rel='noreferrer'}}catch{}
+        if(/^https:\/\//.test(uri)){const a=el('a','Open proof',box);a.href=uri;a.target='_blank';a.rel='noreferrer';
+          el('button','Preview image',box).onclick=e=>{const i=el('img','',box);i.alt='Claim proof';i.src=uri;i.onerror=()=>{i.remove();say('Not a direct image. Use Open proof.')};e.target.remove()}}}catch{}
       if(!done&&!voting){
         act(box,`Accept claim #${cid} and pay`,'acceptClaim',[id,cid]);
         if(open)act(box,`Put claim #${cid} to a vote`,'submitClaimForVote',[id,cid]);

@@ -8,17 +8,20 @@ Built for [poidh bounty 1608](https://poidh.xyz/base/bounty/1608).
 PoidhV3 requires `msg.sender == tx.origin` to create bounties, so Safe and bundled ERC-4337 accounts revert. A proxy adapter would be a contract too, and an EOA proxy would take custody. A 7702-delegated account that sends its own transaction passes the check.
 
 ## Architecture
-One static `index.html` using viem and EIP-6963.
+One static `index.html` using viem (bundled as `viem.js`, no script CDN) and EIP-6963.
 1. Fetches the draft from IPFS and checks its SHA-256 against the CID.
 2. Requires delegation code (`0xef0100…`) and a working `onERC721Received`.
 3. Simulates, then sends each call directly to poidh.
 4. The winning NFT goes to the issuer, your account. It can optionally be moved to a Safe.
 
+## Features
+Demo draft with a free practice run, one-click smart wallet switch-on (EIP-5792 batch, EIP-7702 upgrade), readiness checklist, shareable draft links, vote tally, proof preview, transaction history.
+
 ## Supported wallets
 Designed for MetaMask Smart Account (EIP-7702). Other 7702 delegations pass if they accept ERC-721 and the wallet sends the transaction from the account itself. Chains: Base, Arbitrum, Ethereum.
 
 ## Security and limitations
-- You trust your wallet's delegate contract, the poidh contracts, esm.sh (viem) and your RPC.
+- You trust your wallet's delegate contract, the poidh contracts, the bundled viem and your RPC.
 - Sponsored or relayed transactions change `tx.origin` and revert. You pay gas.
 - Safe and ERC-4337 contract accounts cannot create bounties.
 - The draft's album tag is off-chain and is not applied.
@@ -26,6 +29,9 @@ Designed for MetaMask Smart Account (EIP-7702). Other 7702 delegations pass if t
 
 ## Run and test
 `python3 -m http.server 8000`, then open http://localhost:8000.
+
+Browser smoke test (demo flow only, needs Playwright): `python3 test_ui.py`.
+Rebuild viem: `npm i viem@2.21.55 esbuild && npx esbuild viem-entry.js --bundle --minify --format=esm --outfile=viem.js`
 
 ## End-to-end walkthrough (not yet run on-chain)
 Record a transaction link for each step:
