@@ -43,5 +43,6 @@ A full lifecycle run with the app's one-click test. Transaction links are in [EV
 - Smart account (issuer): `0x7e7Ce3ba7C2e9C493b2d692184e771959153e535`
 - Create, fund claimant, claim, accept, withdraw: all five completed
 - Winning claim NFT #5463 is owned by the smart account
+- A second run also completed all five steps: [bounty 1611](https://poidh.xyz/base/bounty/1611), claim NFT #5464 delivered to the same account
 
 The claimant was a temporary test account controlled by the creator, so this is a self-test. It creates a fixed test bounty, not one loaded from a draft URL.
