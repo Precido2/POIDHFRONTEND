@@ -11,14 +11,30 @@ section,article{background:var(--card);color:var(--ink);border-radius:6px;paddin
 article{border-bottom:28px solid #eee}input,button{font:inherit;padding:10px 14px;border-radius:6px;border:2px solid var(--ink);margin:4px 4px 4px 0}
 input{box-sizing:border-box;width:100%}button{background:var(--flash);color:var(--ink);font-weight:800;cursor:pointer}button:disabled{opacity:.4}
 a{color:inherit}img{max-width:100%}#msg{position:sticky;bottom:0;background:var(--flash);color:var(--ink);padding:10px;border-radius:6px}#msg:empty{display:none}#status{list-style:none;padding:0}#status li::before{content:'○ '}#status li.ok::before{content:'✓ '}section img{display:block}
-.desc{white-space:pre-wrap;max-height:240px;overflow:auto}</style></head><body><main>
+nav{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:28px}nav a,.cta{text-decoration:none;font-weight:800;padding:8px 12px;border-radius:6px}nav a[aria-current]{background:#fff;color:var(--ink)}.cta{display:inline-block;background:var(--flash);color:var(--ink)}.cta.alt{background:#fff}.desc{white-space:pre-wrap;max-height:240px;overflow:auto}</style></head><body><main>
+<nav aria-label="Main"><a href="#home">Home</a><a href="#app">App</a><a href="#guide">How to use</a><a href="#how">How it works</a></nav>
+<div class="view" id="home">
 <h1>Pics or it didn’t happen, from your smart account</h1>
-<p>Paste a poidh draft, connect an EIP-7702 smart account, and fund it. You sign every transaction. The winning NFT lands in your account.</p>
+<p>Turn a poidh draft into a funded bounty, pick the winner and keep the winning NFT. You sign every transaction, and no one else holds your funds.</p>
+<p><a class="cta" href="#app">Open the app</a> <a class="cta alt" href="#guide">Read the guide</a></p>
+<section><h2>Three steps</h2><ol><li>Paste your draft link.</li><li>Connect your wallet and turn on the smart wallet.</li><li>Fund the bounty, then accept the best claim.</li></ol></section>
+<section><h2>What you can do</h2><ul><li>Create solo or open bounties on Base, Arbitrum and Ethereum.</li><li>Accept claims, run votes, cancel and withdraw.</li><li>Move the winning NFT to another wallet, such as a Safe.</li></ul></section>
+</div>
+<div class="view" id="guide" hidden><h1>How to use it</h1>
+<section><h2>Before you start</h2><p>You need MetaMask, ETH for the reward and gas, and a draft from <a href="https://poidh.xyz/ideas">poidh.xyz/ideas</a>. The minimum bounty on Base and Arbitrum is 0.001 ETH.</p></section>
+<section><h2>Create a bounty</h2><ol><li>Open the App page and paste the draft link.</li><li>Press your wallet’s name to connect.</li><li>If the checklist shows smart wallet off, press “Turn on smart wallet” and approve.</li><li>Press “Create and fund bounty”, check the amount and confirm.</li></ol></section>
+<section><h2>Manage it</h2><ol><li>Choose the network and press “Show my bounties”.</li><li>Open each proof, then accept the best claim.</li><li>If others funded an open bounty, put the claim to a vote and resolve it after the deadline.</li><li>The winning NFT stays in your account unless you move it.</li></ol></section>
+<section><h2>If something fails</h2><details><summary>The upgrade is refused</summary><p>In MetaMask, open account details and enable Smart account.</p></details><details><summary>I use a Safe or ERC-4337 wallet</summary><p>poidh’s contract rejects it. Create from a MetaMask account, then move the NFT to your Safe.</p></details><details><summary>A transaction reverts</summary><p>Check the balance, network and minimum amount. Do not use sponsored gas, which changes the sender poidh sees.</p></details></section></div>
+<div class="view" id="how" hidden><h1>How it works</h1>
+<section><h2>The problem</h2><p>poidh only accepts a new bounty when the caller is also the account that sent the transaction (<code>msg.sender == tx.origin</code>). Contract wallets fail that check.</p></section>
+<section><h2>The answer</h2><p>EIP-7702 lets your normal account run smart wallet code while keeping the same address. It sends its own transaction, so poidh accepts it.</p><ol><li>Your browser reads the draft from IPFS and checks its fingerprint.</li><li>It confirms your account is upgraded and can receive NFTs.</li><li>It simulates each action before asking you to sign.</li><li>Your wallet calls poidh directly.</li><li>When you accept a claim, poidh sends the NFT to you.</li></ol></section>
+<section><h2>What you are trusting</h2><ul><li>Your wallet and its smart account code.</li><li>The poidh contracts.</li><li>This page and your network’s public RPC.</li></ul><p>There is no server, custom contract or relayer.</p></section></div>
+<div class="view" id="app" hidden><h1>Your bounties</h1>
 <section><input id="url" placeholder="https://poidh.xyz/d/bafk…" aria-label="Draft URL"><button id="load">Load draft</button><button id="demo">Try a demo draft</button><button id="share" hidden>Copy share link</button><div id="draft"></div></section>
 <section><div id="wallets">Looking for wallets…</div><div id="who"></div></section>
 <section><ul id="status"></ul><button id="upgrade" hidden>Turn on smart wallet</button><button id="create" disabled>Create and fund bounty</button><button id="practice" hidden>Practice run (no money)</button><ol id="sim"></ol></section>
 <section>Network <select id="net"><option>base</option><option>arbitrum</option><option>mainnet</option></select> <button id="refresh">Show my bounties</button></section>
-<div id="list"></div><details><summary>Your transactions on this device</summary><ul id="log"></ul></details><div id="msg" role="status"></div>
+<div id="list"></div><details><summary>Your transactions on this device</summary><ul id="log"></ul></details></div><div id="msg" role="status"></div>
 <p><a id="bounty" href="https://poidh.xyz/base/bounty/1608">The poidh bounty this was built for</a> · <a href="https://github.com/Precido2/POIDHFRONTEND">Source</a></p></main>
 <script type="module">
 import {createPublicClient,createWalletClient,custom,http,parseAbi,parseEther,formatEther,isAddress,base,arbitrum,mainnet} from './viem.js';
@@ -55,7 +71,7 @@ $('load').onclick=run(async()=>{
       const j=JSON.parse(new TextDecoder().decode(b));draft=j.draft||j;break}catch{}
   }
   if(!draft?.title||!draft.description||!NET[draft.chain]){draft=null;throw Error('Could not load a valid draft. Try again.')}
-  history.replaceState(null,'','?d='+cid);$('share').hidden=false;render();say('Draft verified against its CID.');
+  history.replaceState(null,'','?d='+cid+'#app');$('share').hidden=false;render();say('Draft verified against its CID.');
 });
 function reset(){$('draft').textContent='';$('sim').textContent='';$('practice').hidden=true;$('share').hidden=true;ready();status()}
 function render(){
@@ -63,7 +79,7 @@ function render(){
   el('h2',draft.title,$('draft'));el('p',`${draft.amount} ETH on ${draft.chain}, ${draft.isOpenBounty?'open':'solo'} bounty`,$('draft'));
   el('div',draft.description,$('draft')).className='desc';ready();status();
 }
-$('demo').onclick=()=>{draft=null;reset();history.replaceState(null,'',location.pathname);
+$('demo').onclick=()=>{draft=null;reset();history.replaceState(null,'',location.pathname+'#app');
   draft={demo:true,title:'Demo: a handwritten “poidh” note next to your drink',description:'Take a photo of a handwritten note saying “poidh” beside any drink. The clearest photo wins.',amount:'0.001',chain:'base',isOpenBounty:false};
   render();$('practice').hidden=false;say('Demo draft loaded. Use the practice run to see the lifecycle for free.')};
 $('practice').onclick=()=>{
@@ -130,7 +146,12 @@ addEventListener('eip6963:announceProvider',({detail})=>{
 });
 dispatchEvent(new Event('eip6963:requestProvider'));
 setTimeout(()=>{if(!seen.size)$('wallets').textContent='No wallet found. Install MetaMask or open this page in your wallet’s browser.'},1500);
-showLog();status();
+const route=()=>{const id=['home','app','guide','how'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
+  for(const v of document.querySelectorAll('.view'))v.hidden=v.id!==id;
+  for(const a of document.querySelectorAll('nav a'))a.hash==='#'+id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');scrollTo(0,0)};
+addEventListener('hashchange',route);
+if(new URLSearchParams(location.search).has('d')&&!location.hash)history.replaceState(null,'',location.search+'#app');
+route();showLog();status();
 const shared=new URLSearchParams(location.search).get('d');if(shared){$('url').value=shared;$('load').click()}
 
 $('create').onclick=run(async()=>{
