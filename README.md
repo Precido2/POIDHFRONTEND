@@ -1,0 +1,34 @@
+# Smart poidh
+Fund and manage [poidh](https://poidh.xyz) bounties from an EIP-7702 smart account. No contract changes, backend, relayer, module or custody.
+
+Live: https://precido2.github.io/POIDHFRONTEND/
+
+## Why EIP-7702
+PoidhV3 requires `msg.sender == tx.origin` to create bounties, so Safe and bundled ERC-4337 accounts revert. A proxy adapter would be a contract too, and an EOA proxy would take custody. A 7702-delegated account that sends its own transaction passes the check.
+
+## Architecture
+One static `index.html` using viem and EIP-6963.
+1. Fetches the draft from IPFS and checks its SHA-256 against the CID.
+2. Requires delegation code (`0xef0100…`) and a working `onERC721Received`.
+3. Simulates, then sends each call directly to poidh.
+4. The winning NFT goes to the issuer, your account. It can optionally be moved to a Safe.
+
+## Supported wallets
+Designed for MetaMask Smart Account (EIP-7702). Other 7702 delegations pass if they accept ERC-721 and the wallet sends the transaction from the account itself. Chains: Base, Arbitrum, Ethereum.
+
+## Security and limitations
+- You trust your wallet's delegate contract, the poidh contracts, esm.sh (viem) and your RPC.
+- Sponsored or relayed transactions change `tx.origin` and revert. You pay gas.
+- Safe and ERC-4337 contract accounts cannot create bounties.
+- The draft's album tag is off-chain and is not applied.
+- Lists show up to 50 bounties and 50 claims each.
+
+## Run and test
+`python3 -m http.server 8000`, then open http://localhost:8000.
+
+## End-to-end walkthrough (not yet run on-chain)
+Record a transaction link for each step:
+- [ ] Create from a draft:
+- [ ] Claim submitted by a second account:
+- [ ] Claim accepted:
+- [ ] `ownerOf(claimId)` is the smart account:
